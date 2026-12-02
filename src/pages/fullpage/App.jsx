@@ -1282,7 +1282,7 @@ export default function App({ popup = false }) {
         </nav>}
 
         {/* Bottom Extension Card */}
-        {!popup && <DriveSyncCard compact status={driveStatus} busy={driveBusy} onConnect={handleConnectDrive} onSync={handleSyncDrive} />}
+        {/* {!popup && <DriveSyncCard compact status={driveStatus} busy={driveBusy} onConnect={handleConnectDrive} onSync={handleSyncDrive} />} */}
       </aside>}
 
       {/* ── Main Page Content ── */}
