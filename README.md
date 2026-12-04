@@ -60,6 +60,22 @@ Keep the extension ID stable between development and release; the OAuth client m
 
 Without a configured OAuth client ID, the extension keeps using its existing Chrome storage and the Connect button stays disabled. Google Drive's app-data folder is hidden from the normal Drive file list; use **Download Backup** if you want a visible JSON copy. Stopping sync leaves both the local copy and the existing Drive data intact.
 
+## Opt-in page analytics
+
+The extension can send opt-in page-view and action events to the linked Google Analytics property. Firebase Analytics' browser SDK does not support Chrome extensions, so events go through a Cloudflare Worker to the GA4 Measurement Protocol. The GA4 API secret stays in Cloudflare and is never bundled into the extension. Events use a random, persistent installation ID and contain only allowlisted page names or action names, such as `workspace_created`, `workspace_deleted`, and `reminder_created`. Workspace titles, saved URLs, notes, Google account identity, and searches are not sent. The Worker forwards the request IP to Google Analytics as `ip_override` for country estimation; it is not sent as an event parameter.
+
+To deploy the Worker:
+
+1. Confirm the `TabMorrow Extension` GA4 web stream Measurement ID is `G-WFKZ9YDF04`, and create a Measurement Protocol API secret for that stream.
+2. Create a Cloudflare account and copy the extension ID from `chrome://extensions`.
+3. From the project root, run `npx wrangler login`, then deploy with `npx wrangler deploy --config cloudflare/analytics-worker/wrangler.toml`.
+4. In Cloudflare, open **Workers & Pages → tabmorrow-analytics → Settings → Variables and Secrets**. Add a Text variable named `TABMORROW_EXTENSION_ID` with the ID from step 2, and add a Secret named `GA4_API_SECRET` with the API secret from step 1. Deploy the Worker changes.
+5. Set `VITE_ANALYTICS_ENDPOINT` in `.env.local` to the Worker URL shown by Cloudflare, such as `https://tabmorrow-analytics.<your-account>.workers.dev`.
+6. Run `npm run build` and reload the extension. Its manifest will grant host access only to the configured HTTPS analytics endpoint.
+7. Users can opt in or out under **Settings → Data & Backup → Usage analytics**. Collection is off by default.
+
+The Worker is configured for Cloudflare's Free plan, which currently allows up to 100,000 requests per day. Check [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/) for current quotas. This setup does not require deploying the Firebase HTTPS Function or upgrading Firebase to Blaze.
+
 ## Project structure
 
 ```

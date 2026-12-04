@@ -1,14 +1,22 @@
 import { defineManifest } from "@crxjs/vite-plugin";
 import pkg from "./package.json";
 
-export default function createManifest(googleClientId = "") {
+export default function createManifest(googleClientId = "", analyticsEndpoint = "") {
+  let analyticsHostPermission;
+  try {
+    const endpointUrl = new URL(analyticsEndpoint);
+    if (endpointUrl.protocol === "https:") analyticsHostPermission = `${endpointUrl.origin}/*`;
+  } catch {
+    // Analytics is optional; omit its host permission until an endpoint is configured.
+  }
+
   return defineManifest({
   manifest_version: 3,
   name: "TabMorrow",
   version: pkg.version,
   description: "Save open tabs as organized workspaces and reopen them whenever you need them.",
   permissions: ["tabs", "storage", "windows", "favicon", "identity", "alarms", "unlimitedStorage"],
-  host_permissions: ["https://www.googleapis.com/*"],
+  host_permissions: ["https://www.googleapis.com/*", ...(analyticsHostPermission ? [analyticsHostPermission] : [])],
   ...(googleClientId ? { oauth2: { client_id: googleClientId, scopes: ["https://www.googleapis.com/auth/drive.appdata"] } } : {}),
   action: {
     default_title: "TabMorrow",

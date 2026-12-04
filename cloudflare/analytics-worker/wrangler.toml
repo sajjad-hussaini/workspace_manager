@@ -1,0 +1,8 @@
+name = "tabmorrow-analytics"
+main = "src/index.js"
+compatibility_date = "2026-12-03"
+workers_dev = true
+keep_vars = true
+
+[vars]
+MEASUREMENT_ID = "G-WFKZ9YDF04"

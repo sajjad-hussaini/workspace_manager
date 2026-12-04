@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Icons";
 import DriveSyncCard from "./DriveSyncCard";
+import { trackPageView } from "../../../lib/analytics";
 import "./LibraryPages.css";
 import "./SettingsPage.css";
 
@@ -25,7 +26,7 @@ function ThemePreview({ dark }) {
   </span>;
 }
 
-export default function SettingsPage({ theme, onThemeChange, onToggleTheme, sortKey, onSortChange, openBehavior, onOpenBehaviorChange, tabWarning, onTabWarningChange, autoNameQuickSave, onAutoNameQuickSaveChange, showSavedTabCount, onShowSavedTabCountChange, activeCount, archivedCount, tabCount, onExport, onBackup, onImport, driveStatus, driveBusy, onDriveConnect, onDriveSync, onDriveDisconnect }) {
+export default function SettingsPage({ theme, onThemeChange, onToggleTheme, sortKey, onSortChange, openBehavior, onOpenBehaviorChange, tabWarning, onTabWarningChange, autoNameQuickSave, onAutoNameQuickSaveChange, showSavedTabCount, onShowSavedTabCountChange, activeCount, archivedCount, tabCount, onExport, onBackup, onImport, driveStatus, driveBusy, onDriveConnect, onDriveSync, onDriveDisconnect, analyticsEnabled, onAnalyticsChange }) {
   const [section, setSection] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get("section");
     return sections.some((item) => item.id === requested) ? requested : "general";
@@ -36,6 +37,7 @@ export default function SettingsPage({ theme, onThemeChange, onToggleTheme, sort
   const activeSection = sections.find((item) => item.id === section);
 
   useEffect(() => setLimitInput(String(tabWarning.limit)), [tabWarning.limit]);
+  useEffect(() => { void trackPageView(`settings_${section}`); }, [section]);
 
   function changeLimit(value) {
     setLimitInput(value);
@@ -75,6 +77,8 @@ export default function SettingsPage({ theme, onThemeChange, onToggleTheme, sort
         </div>}
         {section === "data" && <><div className="settings-stats-card"><div className="settings-stats"><div><Icon name="window" /><strong>{activeCount}</strong><span>Active Workspaces</span></div><div><Icon name="archive" /><strong>{archivedCount}</strong><span>Archived Workspaces</span></div><div><Icon name="link" /><strong>{tabCount}</strong><span>Saved Tabs</span></div></div></div><div className="settings-export-heading"><h3>Export your data</h3><p>Download a copy of your workspace information.</p></div><div className="settings-list-card settings-export-list"><div className="settings-export"><span className="settings-action-icon"><Icon name="download" /></span><div><strong>Export Workspaces</strong><p>Download workspace and saved tab details in CSV format.</p></div><button type="button" className="library-button is-primary" onClick={onExport} disabled={activeCount + archivedCount === 0}>Export CSV</button></div><div className="settings-export"><span className="settings-action-icon"><Icon name="database" /></span><div><strong>Create Backup</strong><p>Save a complete JSON backup of your workspaces, archived items, notes, and reminders.</p></div><button type="button" className="library-button" onClick={onBackup} disabled={activeCount + archivedCount === 0}><Icon name="download" /> Download Backup</button></div><div className="settings-export"><span className="settings-action-icon"><Icon name="upload" /></span><div><strong>Import Backup</strong><p>Restore data from an existing TabMorrow backup file.</p></div><input ref={fileInput} className="settings-file-input" type="file" accept=".json,application/json" onChange={importFile} aria-label="Choose backup JSON file" /><button type="button" className="library-button" disabled={importing} onClick={() => fileInput.current?.click()}><Icon name="upload" /> {importing ? "Importing…" : "Import JSON"}</button></div></div></>}
         {section === "data" && <>
+          <div className="settings-export-heading"><h3>Usage analytics</h3><p>Help improve TabMorrow by sharing extension page visits.</p></div>
+          <div className="settings-list-card"><SettingSwitch id="settings-analytics" label="Share usage data" description="Sends a random installation ID, extension page names, and approximate country to Google Analytics. Your IP is used only to estimate country. Saved workspaces, links, notes, and account identity are not sent. You can turn this off any time." checked={analyticsEnabled} onChange={onAnalyticsChange} /></div>
           <div className="settings-export-heading"><h3>Google Drive sync</h3><p>Keep workspaces, notes, reminders, and preferences in your Google account.</p></div>
           {/* <DriveSyncCard status={driveStatus} busy={driveBusy} onConnect={onDriveConnect} onSync={onDriveSync} onDisconnect={onDriveDisconnect} /> */}
         </>}

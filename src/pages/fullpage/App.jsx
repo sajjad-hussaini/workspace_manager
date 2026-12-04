@@ -37,6 +37,7 @@ import PopupSettings from "../popup/PopupSettings";
 // import RecentsHistoryPage from "./components/RecentsHistoryPage";
 import { collectReminders, toLocalDateTime, getReminderMinDate, isValidReminderDate } from "../../lib/reminders";
 import { Icon } from "./components/Icons";
+import { getAnalyticsConsent, setAnalyticsConsent, trackAction, trackPageView } from "../../lib/analytics";
 
 export default function App({ popup = false }) {
   const [sessions, setSessions] = useState([]);
@@ -45,6 +46,13 @@ export default function App({ popup = false }) {
   const [loading, setLoading] = useState(true);
   const [driveStatus, setDriveStatus] = useState({ configured: false, connected: false, lastSyncedAt: "", error: "" });
   const [driveBusy, setDriveBusy] = useState(false);
+  const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAnalyticsConsent().then((enabled) => { if (!cancelled) setAnalyticsEnabled(enabled); });
+    return () => { cancelled = true; };
+  }, []);
 
   // Save form
   const [title, setTitle] = useState("");
@@ -205,6 +213,7 @@ export default function App({ popup = false }) {
         ? { ...session, reminderAt: nextTime }
         : { ...session, tabs: session.tabs.map((tab, index) => index === reminder.tabIndex ? { ...tab, reminderAt: nextTime } : tab) };
       await persistSession(updated);
+      void trackAction(nextTime ? "reminder_snoozed" : "reminder_removed");
       await refresh();
       setNow(Date.now());
       showToast(nextTime ? "Reminder snoozed for 1 hour." : "Reminder removed.");
@@ -227,6 +236,7 @@ export default function App({ popup = false }) {
   async function dismissReminder(session) {
     try {
       await persistSession({ ...session, popupReminderDismissedAt: session.reminderAt });
+      void trackAction("reminder_dismissed");
       await refresh();
     } catch (error) {
       console.error("Failed to dismiss reminder:", error);
@@ -245,6 +255,20 @@ export default function App({ popup = false }) {
   const [detailWorkspaceId, setDetailWorkspaceId] = useState(null);
   const detailWorkspace = activeSessions.find((session) => session.id === detailWorkspaceId);
   const [isEmptyWorkspace, setIsEmptyWorkspace] = useState(false);
+
+  useEffect(() => {
+    const page = popup
+      ? activeNav === "settings" ? "popup_settings" : "popup_home"
+      : detailWorkspace ? "workspace_detail"
+        : activeSearch ? "search_results"
+          : ({ all: "dashboard", archived: "archived", reminders: "reminders", settings: "settings" }[activeNav] || "dashboard");
+    void trackPageView(page);
+  }, [popup, activeNav, detailWorkspaceId, Boolean(activeSearch), analyticsEnabled]);
+
+  async function changeAnalyticsConsent(enabled) {
+    await setAnalyticsConsent(enabled);
+    setAnalyticsEnabled(enabled);
+  }
 
   // ── Metrics ───────────────────────────────────────────────────────────────
   const totalSavedTabs = useMemo(() => {
@@ -311,6 +335,8 @@ export default function App({ popup = false }) {
           reminderAt: reminderIso || existing.reminderAt,
           tabs: [...(existing.tabs || []), ...newTabs]
         });
+        if (newTabs.length) void trackAction("links_added_to_workspace");
+        if (!existing.reminderAt && reminderIso) void trackAction("reminder_created");
         const ignored = tabs.length - newTabs.length;
         showToast(
           newTabs.length
@@ -329,6 +355,8 @@ export default function App({ popup = false }) {
           order: sessions.length ? Math.max(...sessions.map((s) => s.order ?? 0)) + 1 : 0
         };
         await persistSession(newSession);
+        void trackAction("workspace_created");
+        if (reminderIso) void trackAction("reminder_created");
         const ignored = tabs.length - uniqueTabs.length;
         showToast(`${uniqueTabs.length} link${uniqueTabs.length === 1 ? "" : "s"} saved.${ignored ? ` ${ignored} duplicate${ignored === 1 ? "" : "s"} skipped.` : ""}`);
       }
@@ -365,6 +393,7 @@ export default function App({ popup = false }) {
         createdAt: new Date().toISOString(),
         order: sessions.length ? Math.max(...sessions.map((s) => s.order ?? 0)) + 1 : 0
       });
+      void trackAction("workspace_created");
       showToast(`${tabs.length} tabs saved as "${uniqueTitle}".`);
       await refresh();
     } catch (error) {
@@ -423,7 +452,10 @@ export default function App({ popup = false }) {
       if (!tabs.length) { showToast("The selected tabs are no longer available. Choose tabs again."); return false; }
       const mergedTabs = getUniqueTabs([...(target.tabs || []), ...tabs]);
       const added = mergedTabs.length - (target.tabs || []).length;
-      if (added) await persistSession({ ...target, tabs: mergedTabs });
+      if (added) {
+        await persistSession({ ...target, tabs: mergedTabs });
+        void trackAction("links_added_to_workspace");
+      }
       showToast(added ? `${added} link${added === 1 ? "" : "s"} added to "${target.title}".` : `All selected links are already saved in "${target.title}".`);
       await refresh();
       return true;
@@ -463,6 +495,7 @@ export default function App({ popup = false }) {
       for (const url of urls) await chrome.tabs.create({ url, active: false });
     }
     await refresh();
+    void trackAction("workspace_opened");
   }
 
   async function handleOpenNewWindow(session) {
@@ -477,6 +510,7 @@ export default function App({ popup = false }) {
     if (newWindow) await chrome.windows.create({ url: tab.url, focused: true });
     else await chrome.tabs.create({ url: tab.url, active: false });
     await refresh();
+    void trackAction("link_opened");
   }
 
   async function handleAddCurrentLinks(session) {
@@ -489,6 +523,7 @@ export default function App({ popup = false }) {
         return;
       }
       await persistSession({ ...session, tabs: [...(session.tabs || []), ...added] });
+      void trackAction("links_added_to_workspace");
       await refresh();
       showToast(`${added.length} link${added.length === 1 ? "" : "s"} added to "${session.title}".`);
     } catch (error) {
@@ -509,6 +544,7 @@ export default function App({ popup = false }) {
     if (newWindow) await chrome.windows.create({ url: selected.map(({ tab }) => tab.url), focused: true });
     else for (const { tab } of selected) await chrome.tabs.create({ url: tab.url, active: false });
     await refresh();
+    void trackAction("links_opened");
   }
 
   async function handleOpenSelectedNewWindow(session) {
@@ -523,6 +559,7 @@ export default function App({ popup = false }) {
       message: `"${session.title}" and all of its saved links will be permanently deleted.`,
       onConfirm: async () => {
         await deleteSessionStorage(session.id);
+        void trackAction("workspace_deleted");
         setSelectedByWorkspace((prev) => { const next = new Map(prev); next.delete(session.id); return next; });
         setExpandedIds((prev) => { const next = new Set(prev); next.delete(session.id); return next; });
         await refresh();
@@ -535,6 +572,7 @@ export default function App({ popup = false }) {
   async function archiveSession(session) {
     try {
       await persistSession({ ...session, archivedAt: new Date().toISOString() });
+      void trackAction("workspace_archived");
       setOpenMenuId(null);
       setSelectedByWorkspace((previous) => { const next = new Map(previous); next.delete(session.id); return next; });
       await refresh();
@@ -549,6 +587,7 @@ export default function App({ popup = false }) {
     try {
       const { archivedAt, ...restored } = session;
       await persistSession(restored);
+      void trackAction("workspace_restored");
       await refresh();
       showToast(`"${session.title}" restored.`);
     } catch (error) {
@@ -564,6 +603,7 @@ export default function App({ popup = false }) {
       onConfirm: async () => {
         const updatedTabs = (session.tabs || []).filter((_, i) => i !== tabIndex);
         await persistSession({ ...session, tabs: updatedTabs });
+        void trackAction("link_deleted");
         setSelectedByWorkspace((prev) => {
           const next = new Map(prev);
           const selected = new Set(
@@ -597,6 +637,7 @@ export default function App({ popup = false }) {
         deleting = true;
         try {
           await persistSession({ ...session, tabs: tabs.filter((_, index) => !selected.has(index)) });
+          void trackAction("link_deleted");
           setSelectedByWorkspace((prev) => {
             const next = new Map(prev);
             next.delete(session.id);
@@ -691,6 +732,10 @@ export default function App({ popup = false }) {
         tags: parsedTags,
         reminderAt: reminderIso
       });
+      void trackAction("workspace_updated");
+      if (!editingSession.reminderAt && reminderIso) void trackAction("reminder_created");
+      else if (editingSession.reminderAt && !reminderIso) void trackAction("reminder_removed");
+      else if (editingSession.reminderAt !== reminderIso) void trackAction("reminder_updated");
       await refresh();
       showToast("Workspace updated.");
       closeWorkspaceModal();
@@ -709,6 +754,8 @@ export default function App({ popup = false }) {
         order: sessions.length ? Math.max(...sessions.map((s) => s.order ?? 0)) + 1 : 0
       };
       await persistSession(newSession);
+      void trackAction("workspace_created");
+      if (reminderIso) void trackAction("reminder_created");
       await refresh();
       showToast(`Workspace "${nextTitle}" created.`);
       closeWorkspaceModal();
@@ -738,6 +785,7 @@ export default function App({ popup = false }) {
       createdAt: new Date().toISOString()
     };
     await persistSession(copy);
+    void trackAction("workspace_duplicated");
     await refresh();
     showToast(`"${session.title}" duplicated.`);
   }
@@ -788,6 +836,8 @@ export default function App({ popup = false }) {
         reminderAt: linkReminderAt ? new Date(linkReminderAt).toISOString() : ""
       };
       await persistSession({ ...session, tabs: [...updatedTabs, newTab] });
+      void trackAction("link_added");
+      if (newTab.reminderAt) void trackAction("reminder_created");
       await refresh();
       closeLinkEditor();
       showToast("Link added.");
@@ -805,6 +855,10 @@ export default function App({ popup = false }) {
       reminderAt: linkReminderAt ? new Date(linkReminderAt).toISOString() : ""
     };
     await persistSession({ ...session, tabs: updatedTabs });
+    void trackAction("link_updated");
+    if (!currentTab.reminderAt && updatedTabs[tabIndex].reminderAt) void trackAction("reminder_created");
+    else if (currentTab.reminderAt && !updatedTabs[tabIndex].reminderAt) void trackAction("reminder_removed");
+    else if (currentTab.reminderAt !== updatedTabs[tabIndex].reminderAt) void trackAction("reminder_updated");
     await refresh();
     closeLinkEditor();
     showToast("Link updated.");
@@ -1356,6 +1410,8 @@ export default function App({ popup = false }) {
             onDriveConnect={handleConnectDrive}
             onDriveSync={handleSyncDrive}
             onDriveDisconnect={handleDisconnectDrive}
+            analyticsEnabled={analyticsEnabled}
+            onAnalyticsChange={changeAnalyticsConsent}
           /> : activeNav === "archived" ? <ArchivedPage
             sessions={archivedSessions}
             loading={loading}
