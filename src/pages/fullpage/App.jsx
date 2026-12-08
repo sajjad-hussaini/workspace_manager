@@ -37,7 +37,7 @@ import PopupSettings from "../popup/PopupSettings";
 // import RecentsHistoryPage from "./components/RecentsHistoryPage";
 import { collectReminders, toLocalDateTime, getReminderMinDate, isValidReminderDate } from "../../lib/reminders";
 import { Icon } from "./components/Icons";
-import { getAnalyticsConsent, setAnalyticsConsent, trackAction, trackPageView } from "../../lib/analytics";
+import { trackAction, trackPageView } from "../../lib/analytics";
 
 export default function App({ popup = false }) {
   const [sessions, setSessions] = useState([]);
@@ -46,14 +46,6 @@ export default function App({ popup = false }) {
   const [loading, setLoading] = useState(true);
   const [driveStatus, setDriveStatus] = useState({ configured: false, connected: false, lastSyncedAt: "", error: "" });
   const [driveBusy, setDriveBusy] = useState(false);
-  const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    getAnalyticsConsent().then((enabled) => { if (!cancelled) setAnalyticsEnabled(enabled); });
-    return () => { cancelled = true; };
-  }, []);
-
   // Save form
   const [title, setTitle] = useState("");
   const [note, setNote] = useState("");
@@ -263,12 +255,7 @@ export default function App({ popup = false }) {
         : activeSearch ? "search_results"
           : ({ all: "dashboard", archived: "archived", reminders: "reminders", settings: "settings" }[activeNav] || "dashboard");
     void trackPageView(page);
-  }, [popup, activeNav, detailWorkspaceId, Boolean(activeSearch), analyticsEnabled]);
-
-  async function changeAnalyticsConsent(enabled) {
-    await setAnalyticsConsent(enabled);
-    setAnalyticsEnabled(enabled);
-  }
+  }, [popup, activeNav, detailWorkspaceId, Boolean(activeSearch)]);
 
   // ── Metrics ───────────────────────────────────────────────────────────────
   const totalSavedTabs = useMemo(() => {
@@ -1336,7 +1323,7 @@ export default function App({ popup = false }) {
         </nav>}
 
         {/* Bottom Extension Card */}
-        {/* {!popup && <DriveSyncCard compact status={driveStatus} busy={driveBusy} onConnect={handleConnectDrive} onSync={handleSyncDrive} />} */}
+        {!popup && <DriveSyncCard compact status={driveStatus} busy={driveBusy} onConnect={handleConnectDrive} onSync={handleSyncDrive} />}
       </aside>}
 
       {/* ── Main Page Content ── */}
@@ -1410,8 +1397,6 @@ export default function App({ popup = false }) {
             onDriveConnect={handleConnectDrive}
             onDriveSync={handleSyncDrive}
             onDriveDisconnect={handleDisconnectDrive}
-            analyticsEnabled={analyticsEnabled}
-            onAnalyticsChange={changeAnalyticsConsent}
           /> : activeNav === "archived" ? <ArchivedPage
             sessions={archivedSessions}
             loading={loading}

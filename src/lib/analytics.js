@@ -1,4 +1,3 @@
-const CONSENT_KEY = "tabmorrowAnalyticsEnabled";
 const CLIENT_ID_KEY = "tabmorrowAnalyticsClientId";
 const SESSION_KEY = "tabmorrowAnalyticsSession";
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
@@ -11,15 +10,6 @@ const ALLOWED_ACTIONS = new Set([
   "link_updated", "link_deleted", "links_added_to_workspace", "reminder_created", "reminder_dismissed",
   "reminder_updated", "reminder_removed", "reminder_snoozed"
 ]);
-
-export async function getAnalyticsConsent() {
-  const stored = await chrome.storage.local.get(CONSENT_KEY);
-  return stored[CONSENT_KEY] === true;
-}
-
-export async function setAnalyticsConsent(enabled) {
-  await chrome.storage.local.set({ [CONSENT_KEY]: enabled === true });
-}
 
 async function getClientId() {
   const stored = await chrome.storage.local.get(CLIENT_ID_KEY);
@@ -44,7 +34,7 @@ async function getSessionId() {
 
 async function sendAnalytics(data) {
   try {
-    if (!endpoint || !(await getAnalyticsConsent())) return;
+    if (!endpoint) return;
     await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
