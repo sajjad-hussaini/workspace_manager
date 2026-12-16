@@ -1,6 +1,6 @@
 {
   "name": "tabmorrow",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Chrome Extension (Manifest V3) starter with React + Vite + CRXJS",
   "type": "module",
   "scripts": {

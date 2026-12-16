@@ -1,4 +1,4 @@
-const GA_ENDPOINT = "https://www.google-analytics.com/mp/collect";
+﻿const GA_ENDPOINT = "https://www.google-analytics.com/mp/collect";
 
 const PAGES = {
   popup_home: ["Popup", "/popup"],
@@ -60,7 +60,19 @@ export default {
 
     const origin = request.headers.get("Origin") || "";
     const expectedOrigin = `chrome-extension://${env.TABMORROW_EXTENSION_ID}`;
-    if (origin !== expectedOrigin) return respond(403);
+    const isChromeOrigin = origin === expectedOrigin;
+    let isFirefoxOrigin = false;
+    try {
+      const parsedOrigin = new URL(origin);
+      const serializedFirefoxOrigin = parsedOrigin.protocol + "//" + parsedOrigin.host;
+      isFirefoxOrigin =
+        parsedOrigin.protocol === "moz-extension:" &&
+        parsedOrigin.host !== "" &&
+        serializedFirefoxOrigin === origin;
+    } catch {
+      // Reject malformed origins.
+    }
+    if (!isChromeOrigin && !isFirefoxOrigin) return respond(403);
     if (request.method === "OPTIONS") return respond(204, null, origin);
     if (request.method !== "POST") return respond(405, null, origin);
     if (Number(request.headers.get("Content-Length") || 0) > 2048) return respond(413, null, origin);
@@ -82,7 +94,7 @@ export default {
     }
 
     const event = validPage
-      ? { name: "page_view", params: { page_title: PAGES[page][0], page_location: `${expectedOrigin}${PAGES[page][1]}` } }
+      ? { name: "page_view", params: { page_title: PAGES[page][0], page_location: origin + PAGES[page][1] } }
       : { name: action, params: { event_label: ACTIONS[action] } };
     const analyticsUrl = new URL(GA_ENDPOINT);
     analyticsUrl.searchParams.set("measurement_id", env.MEASUREMENT_ID);
@@ -109,3 +121,4 @@ export default {
     }
   }
 };
+
